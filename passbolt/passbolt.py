@@ -211,17 +211,17 @@ class passbolt:
             group["modified"],
             group["modified_by"]))
 
-    def getpassword(self, name, username=None): 
+    def getpassword(self, name, username=None, folder_parent_id=None):
 
         resources = self.__req("get", "/resources.json")
         passwords = []
 
         for resource in resources:
-            if isinstance(name, (list)):
-                if not resource["name"] in name:
+            if isinstance(name, list):
+                if resource["name"] not in name:
                     continue
-            elif isinstance(name, (dict)):
-                if not resource["name"] in name:
+            elif isinstance(name, dict):
+                if resource["name"] not in name:
                     continue
                 username = name[resource["name"]]
             elif not fnmatch.fnmatch(resource["name"], name):
@@ -230,10 +230,23 @@ class passbolt:
             if username and resource["username"] != username:
                 continue
 
+            # Filter by folder
+            if folder_parent_id is not None:
+                if resource.get("folder_parent_id") != folder_parent_id:
+                    continue
+
             resourceid = resource["id"]
-            encpw = self.__req("get", f"/secrets/resource/{resourceid}.json")["data"]
+            encpw = self.__req(
+                "get", f"/secrets/resource/{resourceid}.json"
+            )["data"]
+
             pw = self.__decrypt(encpw)
-            resourcetype = self.__req("get", f"/resource-types/{resource['resource_type_id']}.json")["slug"]
+
+            resourcetype = self.__req(
+                "get",
+                f"/resource-types/{resource['resource_type_id']}.json"
+            )["slug"]
+
             if resourcetype == "password-and-description":
                 pw = json.loads(pw)
                 description = pw["description"]
@@ -242,7 +255,8 @@ class passbolt:
                 description = resource["description"]
                 password = pw
 
-            password = Password(resourceid,
+            password = Password(
+                resourceid,
                 resource["name"],
                 password,
                 resource["created"],
@@ -257,8 +271,10 @@ class passbolt:
                 None,
                 resource["uri"],
                 resource["username"],
-                resource['resource_type_id'],
-                None)
+                resource["resource_type_id"],
+                resource.get("folder_parent_id")
+            )
+
             passwords.append(password)
 
         return passwords
@@ -270,7 +286,8 @@ class passbolt:
         username=None,
         uri=None,
         description=None,
-        encrypt_description=True
+        encrypt_description=True,
+        folder_parent_id=None
     ):
 
         data = {
@@ -281,6 +298,8 @@ class passbolt:
             "uri": uri,
             "description": description,
         }
+        if folder_parent_id is not None:
+            data["folder_parent_id"] = folder_parent_id
 
         if encrypt_description:
             data["resource_type_id"] = self.__get_resource_type_id("password-and-description")
